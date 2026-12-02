@@ -1190,10 +1190,10 @@ function ouvrirComposeur(o = {}) {
 // ======================================================================
 function blocConfigCourriel(court = false) {
   return `<div class="config"><h3>La boîte info@ n'est pas encore branchée</h3>
-  ${court ? `<p class="aide">Mika s'en occupe. En attendant, « Préparer le courriel » ouvre ta propre messagerie.</p>` : `<p class="aide">Mika s'en occupe. En attendant, « Préparer le courriel » ouvre ta propre messagerie avec le courriel déjà écrit. Pour Mika :</p><ol>
-    <li>Dans le compte Google <b>${E(etat.mail?.boite || "massivemedias@gmail.com")}</b>, ouvrir <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Mots de passe des applications</a> et en créer un nommé « Admin Sylvain ».</li>
-    <li>Dans Vercel, projet <b>sylvainbrochu.ca</b> : Settings, Environment Variables, ajouter <code>MAIL_APP_PASSWORD</code> avec ce mot de passe (Production).</li>
-    <li>Redéployer le projet. La boîte s'affiche ici.</li></ol>
+  ${court ? `<p class="aide">En attendant, « Préparer le courriel » ouvre ta propre messagerie.</p>` : `<p class="aide">En attendant, « Préparer le courriel » ouvre ta propre messagerie avec le courriel déjà écrit. Pour la brancher :</p><ol>
+    <li>Dans ton compte Google <b>${E(etat.mail?.boite || "sylvain@cartel.ca")}</b>, ouvrir <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Mots de passe des applications</a> et en créer un nommé « Admin Sylvain ».</li>
+    <li>Envoyer ce mot de passe de 16 lettres à Mika, qui l'ajoute dans Vercel (<code>MAIL_APP_PASSWORD</code>, Production) et redéploie.</li>
+    <li>La boîte s'affiche ensuite ici.</li></ol>
   <p class="aide">${E(etat.mail?.raison || "")}</p>`}</div>`;
 }
 function pCourriels() {

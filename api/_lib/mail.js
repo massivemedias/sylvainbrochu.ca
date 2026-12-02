@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { cmd, lireJSON } from "./kv.js";
 import { REGLAGES, CVS_DEPART } from "./defauts.js";
 
-const UTILISATEUR = process.env.MAIL_USER || "massivemedias@gmail.com";
+const UTILISATEUR = process.env.MAIL_USER || "sylvain@cartel.ca";
 // Un mot de passe d'application Gmail fait 16 lettres. Si la valeur collée est plus longue
 // (collée plusieurs fois, ou avec du texte autour), on essaie chaque bloc de 16 lettres.
 const BRUT = (process.env.MAIL_APP_PASSWORD || "").replace(/\s+/g, "");
@@ -49,7 +49,7 @@ async function connecter() {
 }
 
 export const FILTRES = {
-  recus: `(to:${INFO} OR cc:${INFO} OR deliveredto:${INFO} OR label:sylvain-emplois OR (from:submissions@formsubmit.co sylvainbrochu) OR subject:"Sylvain Brochu") -from:${INFO} -from:${UTILISATEUR} -label:sylvain-alertes -in:drafts -in:spam -in:trash`,
+  recus: `(to:${INFO} OR cc:${INFO} OR deliveredto:${INFO} OR (from:submissions@formsubmit.co sylvainbrochu) OR subject:"Sylvain Brochu") -from:${INFO} -from:${UTILISATEUR} -label:sylvain-alertes -in:drafts -in:spam -in:trash`,
   envoyes: `from:${INFO} -in:drafts -in:trash -subject:"attend ma réponse" -subject:"attendent ma réponse" -subject:"attend ta réponse" -subject:"attendent ta réponse"`,
   brouillons: `from:${INFO}`,
 };
@@ -112,7 +112,7 @@ const SITES_ALERTE = ["indeed.com", "linkedin.com", "glassdoor.com", "glassdoor.
 export async function alertesEmploi(analyser, { jours = 21, max = 30 } = {}) {
   return avecImap(async (client) => {
     const c = await chemins(client);
-    const gmraw = `(to:${INFO} OR cc:${INFO} OR deliveredto:${INFO} OR label:sylvain-emplois OR label:sylvain-alertes) from:(${SITES_ALERTE.join(" OR ")}) newer_than:${jours}d -in:spam -in:trash`;
+    const gmraw = `(to:${INFO} OR cc:${INFO} OR deliveredto:${INFO} OR label:sylvain-alertes) from:(${SITES_ALERTE.join(" OR ")}) newer_than:${jours}d -in:spam -in:trash`;
     const lock = await client.getMailboxLock(c.tous);
     try {
       const uids = ((await client.search({ gmraw }, { uid: true })) || []).sort((a, b) => b - a).slice(0, max);
