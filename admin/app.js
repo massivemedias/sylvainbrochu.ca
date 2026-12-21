@@ -435,6 +435,10 @@ const barres = (liste, vide = "Aucune donnée pour cette période.") => {
   return `<div class="barres">${liste.slice(0, 10).map(([k, v]) => `<div><span title="${E(k)}">${E(k)}</span><b>${v}</b><i><b style="width:${(v / max) * 100}%"></b></i></div>`).join("")}</div>`;
 };
 
+// L'envoi depuis info@sylvainbrochu.ca passe par Resend : il marche meme si la lecture
+// de la boite (IMAP) n'est pas branchee.
+const peutEnvoyer = () => Boolean(etat.mail && (etat.mail.pret || etat.mail.envoi));
+
 // ======================================================================
 // TABLEAU DE BORD
 // ======================================================================
@@ -893,7 +897,7 @@ function ficheCandidature(c, nouvelle = false) {
       }
       if (m === "courriel") {
         lire(); sauver("candidatures");
-        if (etat.mail && !etat.mail.pret) return ouvrirMessagerie(c);
+        if (etat.mail && !peutEnvoyer()) return ouvrirMessagerie(c);
         fermerModale(); return preparerCandidature(c);
       }
       if (m === "brouillon-voir") { lire(); sauver("candidatures"); fermerModale(); return voirBrouillon(c); }
@@ -1116,7 +1120,7 @@ function ouvrirComposeur(o = {}) {
       <label class="champ large"><span>Autres pièces jointes</span><input type="file" name="fichiers" multiple></label>
     </div>`,
   `<span class="aide">Pas prêt ? « Garder en brouillon » : tu le retrouves dans Mes courriels, Brouillons.</span>
-   <div class="actions"><button class="btn" data-m="brouillon">Garder en brouillon</button><button class="btn laiton" data-m="envoyer">${c && !o.relance ? "Envoyer la candidature" : o.relance ? "Envoyer la relance" : "Envoyer"}</button></div>`,
+   <div class="actions">${etat.mail && etat.mail.pret ? `<button class="btn" data-m="brouillon">Garder en brouillon</button>` : ""}<button class="btn laiton" data-m="envoyer">${c && !o.relance ? "Envoyer la candidature" : o.relance ? "Envoyer la relance" : "Envoyer"}</button></div>`,
   (racine) => {
     // Filet de sécurité : le texte en cours est gardé dans le navigateur et redemandé à la réouverture.
     const cleCtx = `${o.candidatureId || ""}|${o.enReponseA || ""}|${o.relance ? 1 : 0}`;
@@ -1189,6 +1193,9 @@ function ouvrirComposeur(o = {}) {
 // COURRIELS
 // ======================================================================
 function blocConfigCourriel(court = false) {
+  if (etat.mail && etat.mail.envoi) return `<div class="config"><h3>Tes courriels envoyés ne s'affichent pas ici</h3>
+    <p class="aide">Tu peux écrire et envoyer : tes courriels partent bien de <b>info@sylvainbrochu.ca</b>. Les réponses arrivent dans ta boîte ${E(etat.mail?.boite || "sylvain@cartel.ca")}, pas dans cette page.</p>
+    ${court ? "" : `<p class="aide">Pour voir aussi tes courriels ici, Mika doit brancher la lecture de la boîte. En attendant, rien ne t'empêche d'écrire.</p>`}</div>`;
   return `<div class="config"><h3>La boîte info@ n'est pas encore branchée</h3>
   ${court ? `<p class="aide">En attendant, « Préparer le courriel » ouvre ta propre messagerie.</p>` : `<p class="aide">En attendant, « Préparer le courriel » ouvre ta propre messagerie avec le courriel déjà écrit. Pour la brancher :</p><ol>
     <li>Dans ton compte Google <b>${E(etat.mail?.boite || "sylvain@cartel.ca")}</b>, ouvrir <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Mots de passe des applications</a> et en créer un nommé « Admin Sylvain ».</li>
@@ -1198,7 +1205,11 @@ function blocConfigCourriel(court = false) {
 }
 function pCourriels() {
   const b = etat.boite;
-  if (etat.mail && !etat.mail.pret) { $("#page").innerHTML = entete("Mes courriels", "Ta boîte info@sylvainbrochu.ca.") + blocConfigCourriel(); return; }
+  if (etat.mail && !etat.mail.pret) {
+    $("#page").innerHTML = entete("Mes courriels", "Ta boîte info@sylvainbrochu.ca.",
+      peutEnvoyer() ? `<button class="btn laiton" data-act="nouveau-courriel">Nouveau courriel</button>` : "") + blocConfigCourriel();
+    return;
+  }
   $("#page").innerHTML = entete("Mes courriels", "Ce que tu reçois sur info@sylvainbrochu.ca, ce que tu as envoyé et tes courriels prêts à partir (brouillons).",
     `${b.dossier === "brouillons" ? `<button class="btn" data-act="recreer-brouillons" title="Crée dans Gmail les brouillons des candidatures « Brouillon prêt » qui n'en ont pas">Recréer les brouillons manquants</button>` : ""}<button class="btn" data-act="rafraichir-boite">Actualiser</button><button class="btn laiton" data-act="nouveau-courriel">Nouveau courriel</button>`) + `
   <div class="boite">
@@ -1738,7 +1749,7 @@ function pReglages() {
       <p class="aide" style="margin-top:8px">${(etat.aRepondre || []).length ? `En ce moment : ${(etat.aRepondre || []).length} courriel${(etat.aRepondre || []).length > 1 ? "s" : ""} attend${(etat.aRepondre || []).length > 1 ? "ent" : ""} ta réponse.` : "En ce moment : aucun courriel n'attend ta réponse."}</p></section>
     <section class="carte"><h2>Connexions</h2><ul class="liste">
       <li><div class="t"><b>Stockage (Redis)</b><small>Candidatures, CV, statistiques</small></div><span class="ok-txt">Branché</span></li>
-      <li><div class="t"><b>Boîte Gmail ${E(etat.mail?.boite || "")}</b><small>Lecture et envoi pour info@sylvainbrochu.ca</small></div>${etat.mail ? (etat.mail.pret ? `<span class="ok-txt">Branchée</span>` : `<span class="ko-txt">À configurer</span>`) : `<span class="aide">Vérification...</span>`}</li></ul>
+      <li><div class="t"><b>Boîte Gmail ${E(etat.mail?.boite || "")}</b><small>Lecture et envoi pour info@sylvainbrochu.ca</small></div>${etat.mail ? (etat.mail.pret ? `<span class="ok-txt">Branchée</span>` : etat.mail.envoi ? `<span class="ok-txt">Envoi branché</span>` : `<span class="ko-txt">À configurer</span>`) : `<span class="aide">Vérification...</span>`}</li></ul>
       ${etat.mail && !etat.mail.pret ? blocConfigCourriel() : ""}</section>
     <section class="carte"><header><h2>Journal</h2><button class="btn petit" data-act="exporter">Exporter les données</button></header><div id="journal"><p class="vide">Chargement...</p></div></section>
   </div>

@@ -18,7 +18,11 @@ const CANDIDATS = [...new Set([
 ])].filter(Boolean);
 let MOT_DE_PASSE = CANDIDATS[0] || "";
 let motVerifie = CANDIDATS.length <= 1;
-export const courrielPret = () => Boolean(MOT_DE_PASSE);
+// Envoi par Resend (API HTTP, aucune dependance) : le compte Gmail de Sylvain n'autorise pas
+// l'envoi au nom de info@sylvainbrochu.ca, son domaine Workspace bloque le SMTP externe.
+const RESEND = (process.env.RESEND_API_KEY || "").trim();
+export const envoiResendPret = () => Boolean(RESEND);
+export const courrielPret = () => Boolean(MOT_DE_PASSE || RESEND);
 const INFO = "info@sylvainbrochu.ca";
 
 async function connecter() {
@@ -240,15 +244,52 @@ async function composer(m) {
   };
 }
 
+// Envoi par l'API Resend. Le domaine sylvainbrochu.ca y est verifie (DKIM + return-path),
+// donc le courriel part vraiment de info@sylvainbrochu.ca et les reponses reviennent a Sylvain.
+async function envoiResend(msg) {
+  const ad = (x) => (typeof x === "string" ? x : x && x.address ? x.address : "");
+  const expAdresse = /@sylvainbrochu\.ca$/i.test(ad(msg.from)) ? ad(msg.from) : INFO;
+  const expNom = (msg.from && msg.from.name) || "Sylvain Brochu";
+  const corps = {
+    from: `${expNom} <${expAdresse}>`,
+    to: (msg.to || []).map(ad).filter(Boolean),
+    subject: msg.subject || "",
+    reply_to: expAdresse,
+  };
+  if ((msg.cc || []).length) corps.cc = msg.cc.map(ad).filter(Boolean);
+  if ((msg.bcc || []).length) corps.bcc = msg.bcc.map(ad).filter(Boolean);
+  if (msg.text) corps.text = msg.text;
+  if (msg.html) corps.html = msg.html;
+  const entetes = { ...(msg.headers || {}) };
+  if (msg.inReplyTo) entetes["In-Reply-To"] = msg.inReplyTo;
+  if (msg.references && msg.references.length) entetes.References = [].concat(msg.references).join(" ");
+  if (Object.keys(entetes).length) corps.headers = entetes;
+  if ((msg.attachments || []).length) {
+    corps.attachments = msg.attachments.map((a) => ({
+      filename: a.filename,
+      content: Buffer.isBuffer(a.content) ? a.content.toString("base64") : Buffer.from(a.content).toString("base64"),
+    }));
+  }
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json" },
+    body: JSON.stringify(corps),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Resend (${r.status}) : ${j.message || j.name || "envoi refuse"}`);
+  return { idMessage: j.id ? `<${j.id}@resend>` : "", acceptes: corps.to };
+}
+
 function transport() {
   if (!MOT_DE_PASSE) throw new Error("COURRIEL_ABSENT");
   return nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: UTILISATEUR, pass: MOT_DE_PASSE } });
 }
 
 export async function envoyer(m) {
-  if (!motVerifie) await avecImap(async () => null);
   const msg = await composer(m);
   if (!msg.to.length) throw new Error("Aucun destinataire");
+  if (RESEND) return envoiResend(msg);
+  if (!motVerifie) await avecImap(async () => null);
   const info = await transport().sendMail(msg);
   return { idMessage: info.messageId, acceptes: info.accepted };
 }
@@ -418,14 +459,16 @@ ${liste.map((x) => `<div style="border:1px solid #e3ddd3;border-left:4px solid #
   return { sujet, text, html };
 }
 export async function envoyerRappel(destinataires, liste) {
-  if (!motVerifie) await avecImap(async () => null);
   const { sujet, text, html } = texteRappel(liste);
-  const info = await transport().sendMail({ from: { name: "Rappel sylvainbrochu.ca", address: INFO }, to: destinataires, subject: sujet, text, html, headers: { "X-SB-Rappel": "1" } });
+  const msg = { from: { name: "Rappel sylvainbrochu.ca", address: INFO }, to: [].concat(destinataires), subject: sujet, text, html, headers: { "X-SB-Rappel": "1" } };
+  if (RESEND) return envoiResend(msg);
+  if (!motVerifie) await avecImap(async () => null);
+  const info = await transport().sendMail(msg);
   return { idMessage: info.messageId, acceptes: info.accepted };
 }
 
 export async function etat() {
-  if (!MOT_DE_PASSE) return { pret: false, raison: "MAIL_APP_PASSWORD absent", boite: UTILISATEUR };
+  if (!MOT_DE_PASSE) return { pret: false, envoi: RESEND ? "resend" : null, raison: RESEND ? "Lecture de la boite non branchee (MAIL_APP_PASSWORD absent). L'envoi depuis info@sylvainbrochu.ca fonctionne." : "MAIL_APP_PASSWORD absent", boite: UTILISATEUR };
   try {
     const n = await avecImap(async (client) => { const c = await chemins(client); return c; });
     return { pret: true, boite: UTILISATEUR, dossiers: n };
